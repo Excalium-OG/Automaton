@@ -158,6 +158,33 @@ async def disable_welcome(ctx):
     
     await ctx.send("✅ Welcome messages have been disabled.")
 
+@bot.command(name='setwelcomechannel')
+async def set_welcome_channel(ctx, channel_id: str):
+    if not await is_staff_or_admin(ctx):
+        await ctx.send("❌ You don't have permission to use this command.")
+        return
+    
+    try:
+        channel_id_int = int(channel_id)
+    except ValueError:
+        await ctx.send("❌ Invalid channel ID. Please provide a valid channel ID number.")
+        return
+    
+    channel = ctx.guild.get_channel(channel_id_int)
+    if not channel:
+        await ctx.send(f"❌ Channel with ID {channel_id} not found in this server.")
+        return
+    
+    await ensure_guild_config(ctx.guild.id)
+    
+    async with db_pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE guild_config SET welcome_channel_id = $1 WHERE guild_id = $2",
+            channel_id_int, ctx.guild.id
+        )
+    
+    await ctx.send(f"✅ Welcome messages will now be sent to {channel.mention}.")
+
 @bot.event
 async def on_member_join(member):
     guild = member.guild
@@ -170,7 +197,7 @@ async def on_member_join(member):
         )
         
         config = await conn.fetchrow(
-            "SELECT welcome_message_enabled FROM guild_config WHERE guild_id = $1",
+            "SELECT welcome_message_enabled, welcome_channel_id FROM guild_config WHERE guild_id = $1",
             guild.id
         )
     
@@ -188,7 +215,20 @@ async def on_member_join(member):
     if config and config['welcome_message_enabled']:
         welcome_message = f"Welcome to {guild.name}, {member.mention}! 🎉\n\nWe're glad to have you here!"
         
-        if guild.system_channel is not None:
+        welcome_channel = None
+        if config['welcome_channel_id']:
+            welcome_channel = guild.get_channel(config['welcome_channel_id'])
+        
+        if welcome_channel:
+            try:
+                await welcome_channel.send(welcome_message)
+            except (discord.Forbidden, discord.HTTPException) as e:
+                print(f"Could not send welcome message to configured channel: {e}")
+                try:
+                    await member.send(f"Welcome to {guild.name}! 🎉\n\nWe're glad to have you here!")
+                except (discord.Forbidden, discord.HTTPException) as e:
+                    print(f"Could not send DM to {member.name}: {e}")
+        elif guild.system_channel is not None:
             try:
                 await guild.system_channel.send(welcome_message)
             except (discord.Forbidden, discord.HTTPException) as e:
