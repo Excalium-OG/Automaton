@@ -15,9 +15,14 @@ async def init_db():
     database_url = os.getenv('DATABASE_URL')
     if not database_url:
         print("Error: DATABASE_URL not found")
+        await bot.close()
         return
-    db_pool = await asyncpg.create_pool(database_url)
-    print("Database connection pool created")
+    try:
+        db_pool = await asyncpg.create_pool(database_url)
+        print("Database connection pool created")
+    except Exception as e:
+        print(f"Error: Failed to create database pool: {e}")
+        await bot.close()
 
 async def is_staff_or_admin(ctx):
     if ctx.author.guild_permissions.administrator:
