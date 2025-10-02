@@ -17,6 +17,16 @@ async def on_ready():
 async def on_member_join(member):
     guild = member.guild
     
+    member_role = discord.utils.get(guild.roles, name="Member")
+    if member_role:
+        try:
+            await member.add_roles(member_role)
+            print(f"Assigned 'Member' role to {member.name}")
+        except (discord.Forbidden, discord.HTTPException) as e:
+            print(f"Could not assign 'Member' role to {member.name}: {e}")
+    else:
+        print(f"'Member' role not found in {guild.name}")
+    
     welcome_message = f"Welcome to {guild.name}, {member.mention}! 🎉\n\nWe're glad to have you here!"
     
     if guild.system_channel is not None:
