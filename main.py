@@ -20,12 +20,19 @@ async def on_member_join(member):
     welcome_message = f"Welcome to {guild.name}, {member.mention}! 🎉\n\nWe're glad to have you here!"
     
     if guild.system_channel is not None:
-        await guild.system_channel.send(welcome_message)
+        try:
+            await guild.system_channel.send(welcome_message)
+        except (discord.Forbidden, discord.HTTPException) as e:
+            print(f"Could not send welcome message to system channel: {e}")
+            try:
+                await member.send(f"Welcome to {guild.name}! 🎉\n\nWe're glad to have you here!")
+            except (discord.Forbidden, discord.HTTPException) as e:
+                print(f"Could not send DM to {member.name}: {e}")
     else:
         try:
             await member.send(f"Welcome to {guild.name}! 🎉\n\nWe're glad to have you here!")
-        except discord.Forbidden:
-            print(f"Could not send welcome message to {member.name}")
+        except (discord.Forbidden, discord.HTTPException) as e:
+            print(f"Could not send welcome message to {member.name}: {e}")
 
 if __name__ == "__main__":
     token = os.getenv('DISCORD_BOT_TOKEN')
