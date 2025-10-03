@@ -645,6 +645,141 @@ class Moderation(commands.Cog):
             )
         
         await ctx.send(f"✅ Leave messages will be sent to {channel.mention}.")
+    
+    @commands.command(name='setstaffrole')
+    async def set_staff_role(self, ctx: commands.Context, *, role_name: str):
+        """Assign a role with staff permissions (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        # Find the role by name (case-insensitive)
+        role = discord.utils.find(lambda r: r.name.lower() == role_name.lower(), ctx.guild.roles)
+        if not role:
+            await ctx.send(f"❌ Role '{role_name}' not found in this server.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO staff_roles (guild_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                    ctx.guild.id, role.id
+                )
+            await ctx.send(f"✅ Role '{role.name}' has been added as a staff role.")
+            await self.log_action(ctx.guild.id, ctx.author.id, 'add_staff_role',
+                                 metadata={'role_id': role.id, 'role_name': role.name}, 
+                                 moderator_id=ctx.author.id)
+        except Exception as e:
+            logger.error(f"Error adding staff role: {e}")
+            await ctx.send("❌ Failed to add staff role.")
+    
+    @commands.command(name='setwelcomechannel')
+    async def set_welcome_channel(self, ctx: commands.Context, channel_id: str):
+        """Set the channel for welcome messages (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        try:
+            channel_id_int = int(channel_id)
+        except ValueError:
+            await ctx.send("❌ Invalid channel ID.")
+            return
+        
+        channel = ctx.guild.get_channel(channel_id_int)
+        if not channel:
+            await ctx.send(f"❌ Channel with ID {channel_id} not found.")
+            return
+        
+        await self.ensure_guild_config(ctx.guild.id)
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE guild_config SET welcome_channel_id = $1, welcome_message_enabled = TRUE WHERE guild_id = $2",
+                channel_id_int, ctx.guild.id
+            )
+        
+        await ctx.send(f"✅ Welcome messages will be sent to {channel.mention}.")
+    
+    @commands.command(name='setjoinrole')
+    async def set_join_role(self, ctx: commands.Context, *, role_name: str):
+        """Set a role to be assigned to new members (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        # Find the role by name (case-insensitive)
+        role = discord.utils.find(lambda r: r.name.lower() == role_name.lower(), ctx.guild.roles)
+        if not role:
+            await ctx.send(f"❌ Role '{role_name}' not found in this server.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO welcome_roles (guild_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                    ctx.guild.id, role.id
+                )
+            await ctx.send(f"✅ New members will be assigned the '{role.name}' role.")
+            await self.log_action(ctx.guild.id, ctx.author.id, 'add_join_role',
+                                 metadata={'role_id': role.id, 'role_name': role.name}, 
+                                 moderator_id=ctx.author.id)
+        except Exception as e:
+            logger.error(f"Error adding join role: {e}")
+            await ctx.send("❌ Failed to add join role.")
+    
+    @commands.Cog.listener()
+    async def on_member_join(self, member: discord.Member):
+        """Handle new member joins - assign roles and send welcome message."""
+        guild_id = member.guild.id
+        pool = config.get_db_pool()
+        if not pool:
+            return
+        
+        # Get guild config
+        guild_config = await self.get_guild_config(guild_id)
+        
+        # Assign welcome roles
+        async with pool.acquire() as conn:
+            welcome_roles = await conn.fetch(
+                "SELECT role_id FROM welcome_roles WHERE guild_id = $1",
+                guild_id
+            )
+        
+        for role_record in welcome_roles:
+            role = member.guild.get_role(role_record['role_id'])
+            if role:
+                try:
+                    await safe_add_roles(member, role)
+                    logger.info(f"Assigned role {role.name} to {member.name} in guild {guild_id}")
+                except discord.Forbidden:
+                    logger.warning(f"Missing permissions to assign role {role.name} to {member.name}")
+        
+        # Send welcome message if enabled
+        if guild_config.get('welcome_message_enabled') and guild_config.get('welcome_channel_id'):
+            welcome_channel = member.guild.get_channel(guild_config['welcome_channel_id'])
+            if welcome_channel:
+                try:
+                    await safe_send(
+                        welcome_channel,
+                        f"Welcome to {member.guild.name}, {member.mention}! 🎉"
+                    )
+                except discord.Forbidden:
+                    logger.warning(f"Missing permissions to send welcome message in guild {guild_id}")
 
 
 async def setup(bot: commands.Bot):
