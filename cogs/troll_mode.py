@@ -3,7 +3,7 @@ from discord.ext import commands
 import os
 import logging
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import config
 
@@ -91,7 +91,7 @@ class TrollMode(commands.Cog):
         cooldown_minutes = troll_config['cooldown_minutes']
         cooldown_end = troll_config['last_troll_time'] + timedelta(minutes=cooldown_minutes)
         
-        return datetime.now() > cooldown_end
+        return datetime.now(timezone.utc) < cooldown_end
     
     async def update_last_troll_time(self, guild_id: int):
         pool = config.get_db_pool()
@@ -101,7 +101,7 @@ class TrollMode(commands.Cog):
         async with pool.acquire() as conn:
             await conn.execute(
                 "UPDATE troll_config SET last_troll_time = $1 WHERE guild_id = $2",
-                datetime.now(), guild_id
+                datetime.now(timezone.utc), guild_id
             )
     
     async def generate_troll_response(self, message_content: str) -> str:
