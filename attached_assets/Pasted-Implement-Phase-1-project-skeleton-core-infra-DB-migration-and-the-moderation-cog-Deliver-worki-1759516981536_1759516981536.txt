@@ -1,0 +1,54 @@
+Implement Phase 1: project skeleton, core infra, DB migration, and the moderation cog. Deliver working, well-documented code that can be executed on Replit.
+Requirements
+- Language and libs: Python, discord.py v2.x, asyncpg, apscheduler, aiohttp, python-dotenv, pytest.
+- Env names: DISCORD_BOT_TOKEN, DATABASE_URL. Optional: RUN_KEEPALIVE (true/false).
+- Database: PostgreSQL via asyncpg. Provide a migration SQL file that creates required tables (see migrations below).
+- Permissions model: Staff = guild administrators OR roles recorded in table staff_roles.
+- Defaults: censor-window=3 minutes, censor-threshold=3, mute-duration=15 minutes, spam-threshold=30 messages/1 minute, auto-mute enabled by default, auto-delete censored messages disabled by default.
+- Error handling: handle 429s with exponential backoff, never log raw secrets, catch DB errors and degrade gracefully.
+Deliverables (create/modify these files)
+- README.md
+- Project summary, Replit run steps, env/secrets setup, migration command(s), how to run tests, example admin commands for moderation features.
+- requirements.txt
+- Include explicit package names and minimum versions.
+- db/migrations/0001_init.sql
+- The schema must include tables: guild_config, staff_roles, censor_words, action_logs, and any minimal indices/constraints needed for moderation features. Use the example schema from the provided specification as a baseline.
+- main.py
+- Loads env, creates asyncpg pool on startup, registers cogs, sets up recommended intents (members, messages, message_content).
+- If RUN_KEEPALIVE is true, start a small aiohttp-based endpoint at / returning 200 "Bot is running" (use aiohttp not Flask).
+- Graceful shutdown that closes DB pool.
+- config.py
+- Central constants and defaults for moderation (thresholds, time windows, default mute duration).
+- Export a typed accessor for the db_pool.
+- cogs/moderation.py
+- Commands (staff-only): !addcensorword [word], !removecensorword [word], !censorwords, !setmuteduration [minutes], !spammuteconfig [count] [minutes], !censormuteconfig [count] [minutes], !enableautomute, !disableautomute, !enableautocensor, !disableautocensor, !mutemessage [message template], !setleavechannel [channel_id] (or scope-specific leave config if minimal).
+- Behavior:
+- Maintain per-guild in-memory counters for censored-message occurrences and spam counts with sliding windows; persist config to DB.
+- On threshold breach, apply a “muted” role (create role with send_messages channel overrides if necessary) and schedule automatic unmute using apscheduler.
+- Option to auto-delete messages containing censored words (configurable).
+- Log moderation actions to action_logs with metadata.
+- Validate staff permission via staff_roles DB or guild administrator check.
+- utils/rate_limiter.py
+- Provide helpers for retry/backoff on HTTP/Discord API calls (exponential backoff) and a small wrapper for safe API calls.
+- tests/unit_test_core.py
+- Pytest tests covering: censor counter logic (sliding window), spam counter logic, mute scheduling/unmute behavior (use mocking for time and DB).
+- tools/run_migrations.sh (or README command)
+- Script or documented command using psql to apply db/migrations/0001_init.sql to DATABASE_URL.
+Agent tasks and execution steps
+- Create files above with clear, idiomatic Python, PEP8-compliant formatting, and inline docstrings for public functions.
+- Implement DB access using prepared statements and parameterized queries.
+- Implement main.py to create the asyncpg pool before registering cogs; ensure cogs can access pool via config.db_pool or similar accessor.
+- Implement moderation cog logic and CLI commands exactly as listed; commands should return clear success/error messages for users.
+- Implement aiohttp keep-alive endpoint (only if RUN_KEEPALIVE=true).
+- Add unit tests and ensure they run locally using pytest (mock DB where appropriate).
+- Add README instructions: how to set secrets on Replit, how to run migrations, how to run the bot, and example moderation commands.
+- After implementation, run the tests and provide a short changelog and instructions to validate moderation flows manually (e.g., how to trigger auto-mute in a test server).
+Validation criteria (before reporting completion)
+- main.py starts without raising unhandled exceptions when env vars are present.
+- db/migrations/0001_init.sql creates tables as expected when run against a Postgres instance.
+- Moderation commands work and modify DB config entries.
+- Unit tests pass locally.
+Proceed only with Phase 1. After you finish, provide:
+- A short changelog of created/modified files.
+- How to run the bot on Replit and run tests.
+- Example SQL command used to apply the migration.
