@@ -556,15 +556,10 @@ class Leveling(commands.Cog):
             await ctx.send(f"✅ Removed scheduled booster '{name}'.")
     
     @commands.command(name='levelrole')
-    async def add_level_role(self, ctx: commands.Context, role_name: str, level: int):
+    async def add_level_role(self, ctx: commands.Context, role: discord.Role, level: int):
         """Assign a role reward at a specific level (staff only)."""
         if not await self.is_staff(ctx):
             await ctx.send("❌ You don't have permission to use this command.")
-            return
-        
-        role = discord.utils.find(lambda r: r.name.lower() == role_name.lower(), ctx.guild.roles)
-        if not role:
-            await ctx.send(f"❌ Role '{role_name}' not found.")
             return
         
         if level < 1:
