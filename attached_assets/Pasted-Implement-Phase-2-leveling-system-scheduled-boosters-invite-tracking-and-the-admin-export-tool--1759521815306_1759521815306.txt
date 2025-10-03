@@ -1,0 +1,58 @@
+Implement Phase 2: leveling system, scheduled boosters, invite tracking, and the admin export tool. Build on Phase 1 codebase and DB schema; add migration(s) and tests. Deliver working, documented code and tests.
+Requirements
+- Use asyncpg DB connection created in Phase 1.
+- Maintain same coding standards, error handling, and permission rules (staff via staff_roles or guild admins).
+- Defaults: xp-range=25–50, xp-cooldown=60s, level-scaling multiplier default=1.0.
+- Persistence and correctness: cooldowns and XP tallies must survive restarts (persist to DB). Use efficient queries for leaderboard.
+Deliverables (create/modify these files)
+- db/migrations/0002_leveling_invites.sql
+- Add tables: user_xp, xp_booster_roles, scheduled_boosters (with start/end timestamps), invite_tracking, level_roles table (guild_id, role_id, level_threshold).
+- Include indices for querying top XP per guild efficiently.
+- cogs/leveling.py
+- Commands (staff and members as specified):
+- Staff: !messagexprange [min] [max], !messagexpcooldown [seconds], !levelscaling [multiplier], !eventxp [min] [max], !reactionxp [min] [max], !boosterrole [role] [multiplier], !boosterroles, !boosterroleremove [role], !scheduledbooster [name] [start_iso] [end_iso] [multiplier], !scheduledboosterremove [name], !levelrole [role_name] [level], !enableleveling, !disableleveling.
+- Members: !levelcheck [optional user], !levelleaderboard.
+- Behavior:
+- On message create: award random XP between configured range if user's cooldown expired; store xp in user_xp and update last_xp_ts.
+- Reaction XP: when a different user reacts to a message, award configured reaction XP to the message author (respect cooldowns).
+- Stage attendance: track presence minutes in Stage channels and award event XP per minute (can be implemented using scheduled job that checks stage presence periodically).
+- Booster roles: if multiple booster roles present, apply the highest multiplier; support an exclusion role that prevents XP.
+- Scheduled boosters: apply global multiplier during configured windows.
+- Level math: provide helper functions to compute required xp for next level and to derive level from xp using configurable scaling.
+- Leaderboard: efficient query returning top 10 users per guild with level and xp.
+- Persist all config changes to guild_config or respective tables.
+- cogs/invites.py
+- Commands: !enabletracking, !disabletracking, !inviteleaderboard.
+- Behavior:
+- On startup, cache current invites per guild.
+- On on_member_join, detect which invite was used and attribute the join to that inviter; increment invite uses in DB.
+- On on_member_remove, decrement inviter’s successful invite count if applicable.
+- Provide !inviteleaderboard to show top inviters for the guild.
+- tools/export_config.py (or cogs/admin.py export command)
+- Admin-only command to export the guild's current configuration (guild_config and related tables) to JSON and allow admins to download or print it in chat (if too big, provide as paginated messages or store to a temporary paste and provide link).
+- tests/test_leveling_invites.py
+- Unit tests for XP awarding, cooldown enforcement, booster multiplier application, scheduled booster logic (mock time), invite attribution logic (mock invites).
+- README update
+- Document new commands, migration step, and how scheduled boosters work and how to trigger them on Replit.
+Agent tasks and execution steps
+- Add migration 0002_leveling_invites.sql and apply it in DB for testing.
+- Implement cogs/leveling.py with robust XP and cooldown logic, scheduled jobs for boosters and stage attendance tracking (apscheduler).
+- Implement cogs/invites.py with invite caching and attribution logic; ensure behavior across restarts by persisting invite codes/uses.
+- Implement tools/export_config.py admin export function.
+- Add unit tests and run them locally; mock DB as needed.
+- Provide changelog and test run output.
+Validation criteria
+- Migration 0002_leveling_invites.sql applies successfully.
+- XP awarding and cooldowns persist and behave as expected in unit tests.
+- !levelleaderboard returns sensible results for seeded test data.
+- Invite tracking attributes joins and leaves correctly in tests.
+Operational notes
+- Keep DB updates atomic where required (use transactions).
+- Avoid heavy synchronous DB loops; use async queries and prepared statements.
+- Ensure scheduled jobs (apscheduler) persist or restore state after restart where applicable (document limitations).
+- Provide instructions to rollback migrations if needed.
+After Phase 2 completion deliver:
+- Changelog of new files and DB changes
+- How to run the new migrations
+- Example commands to validate leveling and invite tracking in a test server
+Proceed with Phase 2 only after Phase 1 has been validated and merged.

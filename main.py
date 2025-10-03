@@ -58,6 +58,9 @@ async def load_cogs():
     """Load all bot cogs."""
     cogs = [
         'cogs.moderation',
+        'cogs.leveling',
+        'cogs.invites',
+        'cogs.admin',
     ]
     
     for cog in cogs:

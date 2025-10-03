@@ -4,13 +4,22 @@
 
 A comprehensive Discord bot for the "Excalium" server featuring member welcome messages with role assignment, auto-moderation (censorship, spam detection, auto-muting), XP/leveling system, scheduled messaging, and AI-powered commands. The bot uses a configurable, permission-based system where administrators and designated staff roles can control all bot behaviors through Discord commands.
 
-**Current Status:** Phase 1 complete - Core infrastructure, moderation features, and testing framework in place.
+**Current Status:** Phase 2 complete - Leveling system, invite tracking, scheduled boosters, and admin export tools implemented and tested.
 
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
 
 ## Recent Changes (Last Updated: October 3, 2025)
+
+### Phase 2 Implementation (Latest)
+- ✅ Implemented XP/Leveling system with message, reaction, and event XP
+- ✅ Added booster role multipliers and scheduled XP boosters
+- ✅ Implemented level role rewards system
+- ✅ Created invite tracking with attribution and leaderboards
+- ✅ Added admin configuration export tool
+- ✅ Comprehensive test suite for Phase 2 (15 tests, all passing)
+- ✅ Database migration 0002_leveling_invites.sql applied
 
 ### Phase 1 Implementation
 - ✅ Restructured project with cog-based architecture
@@ -19,6 +28,7 @@ Preferred communication style: Simple, everyday language.
 - ✅ Created unit testing suite (13 tests, all passing)
 - ✅ Implemented API retry logic with exponential backoff
 - ✅ Added optional keep-alive HTTP endpoint
+- ✅ Added staff management (!setstaffrole, !setwelcomechannel, !setjoinrole)
 
 ## Project Architecture
 
@@ -32,28 +42,35 @@ Preferred communication style: Simple, everyday language.
 ### Project Structure
 ```
 .
-├── main.py                    # Entry point, cog loader, keep-alive server
-├── config.py                  # Central configuration and db_pool accessor
-├── requirements.txt           # Dependencies with minimum versions
+├── main.py                         # Entry point, cog loader, keep-alive server
+├── config.py                       # Central configuration and db_pool accessor
+├── requirements.txt                # Dependencies with minimum versions
 ├── cogs/
-│   └── moderation.py         # Moderation features and commands
+│   ├── moderation.py              # Moderation features and commands
+│   ├── leveling.py                # XP/leveling system (Phase 2)
+│   ├── invites.py                 # Invite tracking (Phase 2)
+│   └── admin.py                   # Admin tools and config export (Phase 2)
 ├── db/
 │   └── migrations/
-│       └── 0001_init.sql     # Initial schema migration
+│       ├── 0001_init.sql          # Initial schema migration
+│       └── 0002_leveling_invites.sql  # Phase 2 leveling and invites
 ├── utils/
-│   └── rate_limiter.py       # API retry logic with exponential backoff
+│   └── rate_limiter.py            # API retry logic with exponential backoff
 ├── tests/
-│   └── unit_test_core.py     # Unit tests (13 tests, all passing)
+│   ├── unit_test_core.py          # Phase 1 unit tests (13 tests)
+│   └── test_leveling_invites.py   # Phase 2 unit tests (15 tests)
 └── tools/
-    └── run_migrations.sh     # Database migration runner
+    └── run_migrations.sh          # Database migration runner
 ```
 
 ### Database Schema
 
-#### Tables
+#### Phase 1 Tables
 1. **guild_config**: Guild-specific configuration
    - Welcome settings, mute configuration, thresholds, message templates
+   - Leveling settings: XP ranges, cooldowns, scaling multipliers
    - Default values: 15min mute, 3 censor violations in 3 minutes, 30 spam messages in 1 minute
+   - XP defaults: 25-50 message XP, 60s cooldown, 1.0 scaling multiplier
 
 2. **staff_roles**: Roles with staff permissions
    - Allows non-admins to have moderation powers
@@ -66,6 +83,27 @@ Preferred communication style: Simple, everyday language.
 
 5. **action_logs**: Audit trail of all moderation actions
    - Records mutes, unmutes, censorship events, etc.
+
+#### Phase 2 Tables
+6. **user_xp**: User XP and level tracking
+   - Stores XP, level, and last XP timestamp per user per guild
+   - Indexed for efficient leaderboard queries
+
+7. **xp_booster_roles**: Role-based XP multipliers
+   - Configurable multipliers per role (or exclusion roles with 0x)
+   - Highest multiplier applies if user has multiple booster roles
+
+8. **scheduled_boosters**: Time-based global XP multipliers
+   - Start/end timestamps for temporary XP events
+   - Multiple scheduled boosters can be active simultaneously
+
+9. **invite_tracking**: Invite usage attribution
+   - Tracks which inviter recruited each member
+   - Successful joins and total uses per invite code
+
+10. **level_roles**: Level-based role rewards
+    - Auto-assign roles when users reach specific levels
+    - Multiple roles can be configured at different thresholds
 
 ### Authentication & Authorization
 
@@ -99,7 +137,9 @@ Preferred communication style: Simple, everyday language.
    - Includes metadata (reason, moderator, timestamp)
    - Queryable audit trail
 
-#### Available Commands (Staff Only)
+#### Available Commands
+
+**Moderation Commands (Staff Only)**
 - `!addcensorword <word>` - Add censored word
 - `!removecensorword <word>` - Remove censored word
 - `!censorwords` - List all censored words
@@ -110,6 +150,34 @@ Preferred communication style: Simple, everyday language.
 - `!enableautocensor` / `!disableautocensor` - Toggle auto-delete
 - `!mutemessage <template>` - Set mute DM template (use {duration})
 - `!setleavechannel <channel_id>` - Set leave message channel
+- `!setstaffrole <role name>` - Assign a role with staff permissions
+- `!setwelcomechannel <channel_id>` - Set welcome message channel
+- `!setjoinrole <role name>` - Set role to auto-assign to new members
+
+**Leveling Commands (Staff Only)**
+- `!messagexprange <min> <max>` - Set XP range for messages
+- `!messagexpcooldown <seconds>` - Set XP cooldown duration
+- `!levelscaling <multiplier>` - Set level scaling multiplier
+- `!eventxp <min> <max>` - Set XP range for events
+- `!reactionxp <min> <max>` - Set XP range for reactions
+- `!boosterrole <role> <multiplier>` - Add XP multiplier role (use 0 for exclusion)
+- `!boosterroles` - List all booster roles
+- `!boosterroleremove <role>` - Remove a booster role
+- `!scheduledbooster <name> <start_iso> <end_iso> <multiplier>` - Add scheduled XP booster
+- `!scheduledboosterremove <name>` - Remove scheduled booster
+- `!levelrole <role> <level>` - Assign role reward at specific level
+- `!enableleveling` / `!disableleveling` - Toggle leveling system
+
+**Leveling Commands (Members)**
+- `!levelcheck [user]` - Check your level or another user's level
+- `!levelleaderboard` - Show top 10 users by XP
+
+**Invite Tracking Commands (Staff Only)**
+- `!enabletracking` / `!disabletracking` - Toggle invite tracking
+- `!inviteleaderboard` - Show top inviters for the server
+
+**Admin Commands (Administrator Only)**
+- `!exportconfig` - Export server configuration as JSON
 
 ### Error Handling
 
@@ -131,16 +199,35 @@ Preferred communication style: Simple, everyday language.
 ### Testing
 
 #### Unit Test Coverage
+
+**Phase 1 Tests (13 tests)**
 - ✅ Censor violation tracking with sliding windows
 - ✅ Spam detection logic
 - ✅ Mute/unmute scheduling
 - ✅ Staff permission validation
 - ✅ Multi-user and multi-guild isolation
-- **Status**: 13/13 tests passing
+
+**Phase 2 Tests (15 tests)**
+- ✅ Level calculation from XP
+- ✅ XP requirement calculations
+- ✅ Level scaling with multipliers
+- ✅ XP multiplier logic (boosters, scheduled events)
+- ✅ XP cooldown enforcement
+- ✅ Invite tracking and attribution
+- ✅ Level progression sequences
+
+**Status**: 28/28 tests passing
 
 #### Test Execution
 ```bash
+# Run all tests
+pytest tests/ -v
+
+# Run Phase 1 tests only
 pytest tests/unit_test_core.py -v
+
+# Run Phase 2 tests only
+pytest tests/test_leveling_invites.py -v
 ```
 
 ### Configuration Defaults
@@ -193,7 +280,11 @@ bash tools/run_migrations.sh
 
 Or manually:
 ```bash
+# Apply Phase 1 migration
 psql "$DATABASE_URL" -f db/migrations/0001_init.sql
+
+# Apply Phase 2 migration
+psql "$DATABASE_URL" -f db/migrations/0002_leveling_invites.sql
 ```
 
 ### Running the Bot
@@ -204,7 +295,7 @@ python main.py
 
 ## Future Phases
 
-- **Phase 2**: XP/Leveling system with role rewards
+- ~~**Phase 2**: XP/Leveling system with role rewards~~ ✅ Complete
 - **Phase 3**: Scheduled messaging and announcements
 - **Phase 4**: AI-powered commands and responses
 - **Phase 5**: Advanced analytics and reporting
