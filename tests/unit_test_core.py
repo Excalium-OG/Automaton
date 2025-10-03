@@ -4,7 +4,7 @@ Tests censor counter, spam counter, and mute scheduling behavior.
 """
 import pytest
 from datetime import datetime, timedelta
-from unittest.mock import Mock, AsyncMock, patch
+from unittest.mock import Mock, AsyncMock, patch, MagicMock
 from collections import defaultdict
 from cogs.moderation import Moderation
 
@@ -14,7 +14,13 @@ def moderation_cog():
     """Create a Moderation cog instance for testing."""
     mock_bot = Mock()
     mock_bot.get_guild = Mock(return_value=None)
-    cog = Moderation(mock_bot)
+    
+    # Create cog without starting scheduler
+    with patch('cogs.moderation.AsyncIOScheduler') as mock_scheduler_class:
+        mock_scheduler = MagicMock()
+        mock_scheduler_class.return_value = mock_scheduler
+        cog = Moderation(mock_bot)
+    
     return cog
 
 
@@ -175,7 +181,7 @@ class TestMuteScheduling:
         mock_member.send = AsyncMock()
         mock_member.add_roles = AsyncMock()
         
-        # Mock database
+        # Mock database with proper async context manager
         with patch('config.get_db_pool') as mock_pool:
             mock_conn = AsyncMock()
             mock_conn.fetchrow = AsyncMock(return_value={
@@ -183,9 +189,11 @@ class TestMuteScheduling:
                 'mute_duration_minutes': 15
             })
             mock_conn.execute = AsyncMock()
-            mock_pool.return_value.acquire = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aexit__ = AsyncMock()
+            
+            mock_acquire = AsyncMock()
+            mock_acquire.__aenter__ = AsyncMock(return_value=mock_conn)
+            mock_acquire.__aexit__ = AsyncMock(return_value=False)
+            mock_pool.return_value.acquire.return_value = mock_acquire
             
             await moderation_cog.mute_user(mock_guild, mock_member, 15, "Test reason")
         
@@ -210,13 +218,15 @@ class TestMuteScheduling:
         mock_guild.get_member = Mock(return_value=mock_member)
         moderation_cog.bot.get_guild = Mock(return_value=mock_guild)
         
-        # Mock database
+        # Mock database with proper async context manager
         with patch('config.get_db_pool') as mock_pool:
             mock_conn = AsyncMock()
             mock_conn.execute = AsyncMock()
-            mock_pool.return_value.acquire = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aexit__ = AsyncMock()
+            
+            mock_acquire = AsyncMock()
+            mock_acquire.__aenter__ = AsyncMock(return_value=mock_conn)
+            mock_acquire.__aexit__ = AsyncMock(return_value=False)
+            mock_pool.return_value.acquire.return_value = mock_acquire
             
             await moderation_cog.unmute_user(123, 456)
         
@@ -256,13 +266,15 @@ class TestPermissions:
         mock_role.id = 999
         mock_ctx.author.roles = [mock_role]
         
-        # Mock database to return staff role
+        # Mock database to return staff role with proper async context manager
         with patch('config.get_db_pool') as mock_pool:
             mock_conn = AsyncMock()
             mock_conn.fetch = AsyncMock(return_value=[{'role_id': 999}])
-            mock_pool.return_value.acquire = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aexit__ = AsyncMock()
+            
+            mock_acquire = AsyncMock()
+            mock_acquire.__aenter__ = AsyncMock(return_value=mock_conn)
+            mock_acquire.__aexit__ = AsyncMock(return_value=False)
+            mock_pool.return_value.acquire.return_value = mock_acquire
             
             result = await moderation_cog.is_staff(mock_ctx)
         
@@ -283,13 +295,15 @@ class TestPermissions:
         mock_role.id = 888
         mock_ctx.author.roles = [mock_role]
         
-        # Mock database with no staff roles
+        # Mock database with no staff roles and proper async context manager
         with patch('config.get_db_pool') as mock_pool:
             mock_conn = AsyncMock()
             mock_conn.fetch = AsyncMock(return_value=[])
-            mock_pool.return_value.acquire = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
-            mock_pool.return_value.acquire.return_value.__aexit__ = AsyncMock()
+            
+            mock_acquire = AsyncMock()
+            mock_acquire.__aenter__ = AsyncMock(return_value=mock_conn)
+            mock_acquire.__aexit__ = AsyncMock(return_value=False)
+            mock_pool.return_value.acquire.return_value = mock_acquire
             
             result = await moderation_cog.is_staff(mock_ctx)
         
