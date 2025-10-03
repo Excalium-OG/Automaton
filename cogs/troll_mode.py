@@ -157,7 +157,7 @@ class TrollMode(commands.Cog):
         voice_client = None
         
         try:
-            voice_client = await voice_channel.connect()
+            voice_client = await asyncio.wait_for(voice_channel.connect(), timeout=15.0)
             
             playback_done = asyncio.Event()
             
@@ -175,6 +175,8 @@ class TrollMode(commands.Cog):
             except asyncio.TimeoutError:
                 logger.error(f"Troll sound playback timed out after 30 seconds")
                 voice_client.stop()
+        except asyncio.TimeoutError:
+            logger.warning(f"Voice connection timeout - voice features require proper UDP networking (not available on Replit)")
         except Exception as e:
             logger.error(f"Error playing voice troll: {e}")
         finally:

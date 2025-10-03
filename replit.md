@@ -4,13 +4,15 @@
 Excalium is a comprehensive Discord bot designed for the "Excalium" server. Its primary purpose is to enhance server management and user engagement through features like member welcome messages with role assignment, robust auto-moderation (censorship, spam detection, auto-muting), an XP/leveling system, scheduled messaging, and AI-powered commands. The bot is built with a configurable, permission-based system, allowing administrators and designated staff to manage all bot functionalities via Discord commands. The project's ambition is to provide a highly customizable and scalable moderation and engagement tool.
 
 ## Recent Changes
-**October 3, 2025** - Added voice troll mode with soundboard:
+**October 3, 2025** - Levelcheck improvements and voice troll mode:
+- Enhanced levelcheck image: 3x larger fonts, 20% narrower layout, green gradient progress bar
+- Fixed negative XP display bug with safeguards preventing negative XP/multipliers throughout the system
+- Added voice troll mode with soundboard (requires non-Replit hosting for UDP support)
 - Installed PyNaCl and FFmpeg for Discord voice support
 - Created troll_soundboard database table and troll_sounds directory for audio file storage
 - Implemented voice joining and audio playback with thread-safe callbacks and timeout protection
 - Added three new commands: !trollsoundboardadd, !trollsoundboardremove, !trollsoundboard
-- Bot now joins voice channels and plays random soundboard files when troll mode triggers
-- Fixed troll mode cooldown bug and improved error handling with proper resource cleanup
+- **Note**: Voice features timeout on Replit due to UDP/NAT restrictions - requires deployment to Railway, Fly.io, AWS, or VPS for full voice support
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
