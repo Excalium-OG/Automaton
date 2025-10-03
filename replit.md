@@ -4,10 +4,13 @@
 Excalium is a comprehensive Discord bot designed for the "Excalium" server. Its primary purpose is to enhance server management and user engagement through features like member welcome messages with role assignment, robust auto-moderation (censorship, spam detection, auto-muting), an XP/leveling system, scheduled messaging, and AI-powered commands. The bot is built with a configurable, permission-based system, allowing administrators and designated staff to manage all bot functionalities via Discord commands. The project's ambition is to provide a highly customizable and scalable moderation and engagement tool.
 
 ## Recent Changes
-**October 3, 2025** - Fixed critical troll mode cooldown bug:
-- Corrected `is_on_cooldown` logic to return `True` when cooldown is active (was inverted)
-- Updated datetime handling to use timezone-aware `datetime.now(timezone.utc)` for consistency with PostgreSQL TIMESTAMPTZ columns
-- All 48 tests passing (Phase 1-3), bot loads successfully with all 7 cogs
+**October 3, 2025** - Added voice troll mode with soundboard:
+- Installed PyNaCl and FFmpeg for Discord voice support
+- Created troll_soundboard database table and troll_sounds directory for audio file storage
+- Implemented voice joining and audio playback with thread-safe callbacks and timeout protection
+- Added three new commands: !trollsoundboardadd, !trollsoundboardremove, !trollsoundboard
+- Bot now joins voice channels and plays random soundboard files when troll mode triggers
+- Fixed troll mode cooldown bug and improved error handling with proper resource cleanup
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -22,7 +25,7 @@ The bot is built using `discord.py v2.x` with a modular cog-based architecture f
 - **XP/Leveling System**: Tracks user XP and levels based on messages, reactions, and events. Features include booster role multipliers, scheduled XP boosters, and level-based role rewards.
 - **Invite Tracking**: Attributes new members to their inviters and provides invite leaderboards.
 - **YouTube Notifications**: Polls the YouTube Data API for new videos from specified channels and posts notifications to Discord channels.
-- **Troll Mode**: Integrates ChatGPT for dynamic, keyword-triggered troll responses with configurable cooldowns.
+- **Troll Mode**: Integrates ChatGPT for dynamic, keyword-triggered troll responses with configurable cooldowns. Features voice support - bot can join voice channels and play random soundboard audio files when troll mode triggers.
 - **Scheduled Messaging**: Allows staff to schedule messages, including embeds and images, for automatic dispatch at specific times.
 - **Visual Levelcheck**: Generates visual images for level checks.
 - **Configuration Management**: All major bot behaviors are configurable via Discord commands and stored in the database, allowing for per-guild customization.
@@ -33,7 +36,7 @@ The database schema includes tables for:
 - `guild_config`: Stores guild-specific settings like welcome messages, moderation thresholds, and leveling parameters.
 - `staff_roles`, `welcome_roles`, `censor_words`, `action_logs`: Support core moderation functionalities.
 - `user_xp`, `xp_booster_roles`, `scheduled_boosters`, `invite_tracking`, `level_roles`: Implement the XP/leveling and invite tracking systems.
-- `youtube_notifs`, `troll_config`, `scheduled_messages`: Support YouTube notifications, troll mode, and scheduled messages.
+- `youtube_notifs`, `troll_config`, `troll_soundboard`, `scheduled_messages`: Support YouTube notifications, troll mode with voice soundboard, and scheduled messages.
 
 ### Error Handling
 - **Rate Limiting**: Implements exponential backoff for Discord API 429 errors.
@@ -53,6 +56,10 @@ The bot emphasizes command-line interaction within Discord. Visual elements are 
 - `python-dotenv`: Environment variable management.
 - `Pillow`: Image processing for visual level checks.
 - `openai`: ChatGPT integration for troll mode responses.
+- `PyNaCl`: Voice support for Discord audio playback.
+
+### System Dependencies
+- `FFmpeg`: Audio encoding/decoding for voice channel playback.
 
 ### External Services
 - **Discord API**: Core platform for bot operation.
