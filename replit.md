@@ -3,6 +3,12 @@
 ## Overview
 Excalium is a comprehensive Discord bot designed for the "Excalium" server. Its primary purpose is to enhance server management and user engagement through features like member welcome messages with role assignment, robust auto-moderation (censorship, spam detection, auto-muting), an XP/leveling system, scheduled messaging, and AI-powered commands. The bot is built with a configurable, permission-based system, allowing administrators and designated staff to manage all bot functionalities via Discord commands. The project's ambition is to provide a highly customizable and scalable moderation and engagement tool.
 
+## Recent Changes
+**October 3, 2025** - Fixed critical troll mode cooldown bug:
+- Corrected `is_on_cooldown` logic to return `True` when cooldown is active (was inverted)
+- Updated datetime handling to use timezone-aware `datetime.now(timezone.utc)` for consistency with PostgreSQL TIMESTAMPTZ columns
+- All 48 tests passing (Phase 1-3), bot loads successfully with all 7 cogs
+
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 
