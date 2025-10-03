@@ -3,6 +3,7 @@ from discord.ext import commands
 import os
 import logging
 import random
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import config
@@ -123,6 +124,66 @@ class TrollMode(commands.Cog):
         else:
             return random.choice(CANNED_RESPONSES)
     
+    async def get_random_soundboard(self, guild_id: int):
+        pool = config.get_db_pool()
+        if not pool:
+            return None
+        
+        async with pool.acquire() as conn:
+            sounds = await conn.fetch(
+                "SELECT * FROM troll_soundboard WHERE guild_id = $1",
+                guild_id
+            )
+        
+        if not sounds:
+            return None
+        
+        return random.choice(sounds)
+    
+    async def play_voice_troll(self, member: discord.Member, guild_id: int):
+        if not member.voice or not member.voice.channel:
+            return
+        
+        sound = await self.get_random_soundboard(guild_id)
+        if not sound:
+            logger.info(f"No soundboard files configured for guild {guild_id}")
+            return
+        
+        if not os.path.exists(sound['file_path']):
+            logger.error(f"Soundboard file not found: {sound['file_path']}")
+            return
+        
+        voice_channel = member.voice.channel
+        voice_client = None
+        
+        try:
+            voice_client = await voice_channel.connect()
+            
+            playback_done = asyncio.Event()
+            
+            def after_playback(error):
+                if error:
+                    logger.error(f"Playback error: {error}")
+                self.bot.loop.call_soon_threadsafe(playback_done.set)
+            
+            audio_source = discord.FFmpegPCMAudio(sound['file_path'])
+            voice_client.play(audio_source, after=after_playback)
+            
+            try:
+                await asyncio.wait_for(playback_done.wait(), timeout=30.0)
+                logger.info(f"Played troll sound '{sound['name']}' in {voice_channel.name}")
+            except asyncio.TimeoutError:
+                logger.error(f"Troll sound playback timed out after 30 seconds")
+                voice_client.stop()
+        except Exception as e:
+            logger.error(f"Error playing voice troll: {e}")
+        finally:
+            if voice_client and voice_client.is_connected():
+                try:
+                    await voice_client.disconnect()
+                except Exception as e:
+                    logger.error(f"Error disconnecting voice client: {e}")
+    
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
         if message.author.bot:
@@ -147,6 +208,10 @@ class TrollMode(commands.Cog):
             
             troll_response = await self.generate_troll_response(message.content)
             await message.channel.send(troll_response)
+            
+            if message.author.voice and message.author.voice.channel:
+                await self.play_voice_troll(message.author, message.guild.id)
+            
             await self.update_last_troll_time(message.guild.id)
     
     @commands.command(name='enabletrollmode')
@@ -268,6 +333,118 @@ class TrollMode(commands.Cog):
         
         keywords_list = ", ".join(f"'{kw}'" for kw in troll_config['keywords'])
         await ctx.send(f"📋 **Troll Keywords:** {keywords_list}")
+    
+    @commands.command(name='trollsoundboardadd')
+    async def add_troll_soundboard(self, ctx: commands.Context, name: str):
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        if not ctx.message.attachments:
+            await ctx.send("❌ Please attach an audio file (mp3, wav, ogg) to this command.")
+            return
+        
+        attachment = ctx.message.attachments[0]
+        
+        allowed_extensions = ['.mp3', '.wav', '.ogg', '.m4a', '.flac']
+        if not any(attachment.filename.lower().endswith(ext) for ext in allowed_extensions):
+            await ctx.send(f"❌ Invalid file type. Allowed: {', '.join(allowed_extensions)}")
+            return
+        
+        if attachment.size > 5 * 1024 * 1024:
+            await ctx.send("❌ File too large. Maximum size is 5MB.")
+            return
+        
+        file_extension = os.path.splitext(attachment.filename)[1]
+        file_path = f"troll_sounds/{ctx.guild.id}_{name}{file_extension}"
+        
+        try:
+            await attachment.save(file_path)
+        except Exception as e:
+            logger.error(f"Error saving soundboard file: {e}")
+            await ctx.send("❌ Failed to save audio file.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            try:
+                await conn.execute(
+                    """INSERT INTO troll_soundboard (guild_id, name, file_path, file_size, added_by)
+                       VALUES ($1, $2, $3, $4, $5)
+                       ON CONFLICT (guild_id, name) DO UPDATE 
+                       SET file_path = $3, file_size = $4, added_by = $5, added_at = NOW()""",
+                    ctx.guild.id, name, file_path, attachment.size, ctx.author.id
+                )
+                await ctx.send(f"✅ Added soundboard sound: '{name}' 🔊")
+            except Exception as e:
+                logger.error(f"Error adding soundboard to database: {e}")
+                await ctx.send("❌ Failed to add soundboard sound to database.")
+    
+    @commands.command(name='trollsoundboardremove')
+    async def remove_troll_soundboard(self, ctx: commands.Context, name: str):
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            sound = await conn.fetchrow(
+                "SELECT file_path FROM troll_soundboard WHERE guild_id = $1 AND name = $2",
+                ctx.guild.id, name
+            )
+            
+            if not sound:
+                await ctx.send(f"❌ Sound '{name}' not found.")
+                return
+            
+            try:
+                if os.path.exists(sound['file_path']):
+                    os.remove(sound['file_path'])
+            except Exception as e:
+                logger.error(f"Error removing soundboard file: {e}")
+            
+            await conn.execute(
+                "DELETE FROM troll_soundboard WHERE guild_id = $1 AND name = $2",
+                ctx.guild.id, name
+            )
+            
+            await ctx.send(f"✅ Removed soundboard sound: '{name}'")
+    
+    @commands.command(name='trollsoundboard')
+    async def list_troll_soundboard(self, ctx: commands.Context):
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            sounds = await conn.fetch(
+                "SELECT name, file_size, added_at FROM troll_soundboard WHERE guild_id = $1 ORDER BY name",
+                ctx.guild.id
+            )
+        
+        if not sounds:
+            await ctx.send("📋 No soundboard sounds configured yet. Use `!trollsoundboardadd <name>` with an audio file attachment.")
+            return
+        
+        sound_list = "\n".join([
+            f"• **{sound['name']}** ({sound['file_size'] / 1024:.1f} KB)"
+            for sound in sounds
+        ])
+        
+        await ctx.send(f"🔊 **Troll Soundboard:**\n{sound_list}")
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(TrollMode(bot))
