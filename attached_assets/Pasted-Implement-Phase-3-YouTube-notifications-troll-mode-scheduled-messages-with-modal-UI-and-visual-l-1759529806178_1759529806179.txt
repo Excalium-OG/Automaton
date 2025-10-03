@@ -1,0 +1,189 @@
+Implement Phase 3: YouTube notifications, troll mode, scheduled messages with modal UI, and visual levelcheck image generation. Build on the existing codebase from Phases 1 and 2. Deliver modular, production-ready code with safe external API handling and user-friendly features.
+
+---
+
+🔧 Requirements
+
+• Language & Libraries: Python, discord.py v2.x, asyncpg, apscheduler, aiohttp, Pillow, python-dotenv, openai (optional), pytest.
+• Environment Variables:• `DISCORD_BOT_TOKEN`
+• `DATABASE_URL`
+• `YOUTUBE_API_KEY`
+• `OPENAI_API_KEY` (optional, for ChatGPT responses)
+
+• Permissions: Staff = guild admins or roles in `staff_roles`
+• Defaults:• Troll cooldown = 5 minutes
+• YouTube polling interval = 5 minutes
+• Scheduled message time format = ISO 8601
+• Levelcheck image size = 600x150px
+
+
+
+---
+
+📁 Deliverables (Create or Modify These Files)
+
+`db/migrations/0003_notifications_troll_schedule.sql`
+
+Add tables:
+
+CREATE TABLE IF NOT EXISTS youtube_notifs (
+  guild_id BIGINT,
+  name TEXT,
+  yt_channel_id TEXT,
+  message_template TEXT,
+  target_channel_id BIGINT,
+  last_video_id TEXT,
+  PRIMARY KEY (guild_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS troll_config (
+  guild_id BIGINT PRIMARY KEY,
+  enabled BOOLEAN DEFAULT FALSE,
+  cooldown_minutes INT DEFAULT 5,
+  keywords TEXT[]
+);
+
+CREATE TABLE IF NOT EXISTS scheduled_messages (
+  guild_id BIGINT,
+  name TEXT,
+  channel_id BIGINT,
+  message TEXT,
+  image_url TEXT,
+  scheduled_ts TIMESTAMP WITH TIME ZONE,
+  created_by BIGINT,
+  PRIMARY KEY (guild_id, name)
+);
+
+---
+
+`cogs/youtube_notifs.py`
+
+• Commands:• `/addyoutubenotif [name] [message template] [yt_channel_id] [discord_channel_id]`
+• `/removeyoutubenotif [name]`
+• `/youtubenotifs`
+
+• Behavior:• Poll YouTube Data API every 5 minutes
+• Detect new uploads by comparing `last_video_id`
+• Send `[message template] + video URL` to target channel
+• Handle API errors and quota limits gracefully
+
+
+
+---
+
+`cogs/troll_mode.py`
+
+• Commands:• `/enabletrollmode`, `/disabletrollmode`
+• `/trollcooldown [minutes]`
+• `/addtrollkeyword [word]`, `/removetrollkeyword [word]`, `/trollkeywords`
+
+• Behavior:• On message with troll keyword:• If cooldown expired, send comedic reply
+• Use ChatGPT if `OPENAI_API_KEY` is set; fallback to canned responses
+
+• Voice trolling:• Join voice channel, play meme audio clip, then leave
+• Enforce cooldown between troll events
+
+• Respect permissions and avoid NSFW channels
+
+
+
+---
+
+`cogs/scheduler.py`
+
+• Commands:• `/schedulemessage` (opens Discord modal)
+• `/scheduledmessages`
+• `/removescheduled [name]`
+
+• Modal UI:• Fields: message content, date/time (ISO), channel ID, optional image URL
+
+• Behavior:• Store scheduled messages in DB
+• Use `apscheduler` to dispatch messages at correct time
+• Send message with optional image or embed
+• Staff-only access to create/remove
+
+
+
+---
+
+`cogs/leveling.py` (update)
+
+• Modify `!levelcheck` command:• Generate a dynamic image using Pillow showing:• User avatar (circular crop)
+• Current level
+• XP progress bar (e.g., 1,200 / 2,000 XP)
+• Leaderboard rank (e.g., “#4 out of 128”)
+
+• Send image as Discord attachment
+
+• Optimize leaderboard rank lookup (cache periodically)
+
+
+---
+
+`utils/rate_limiter.py`
+
+• Provide:• `safe_api_call()` wrapper with exponential backoff
+• Retry logic for Discord and YouTube API calls
+• Logging of retry attempts (without sensitive data)
+
+
+
+---
+
+`tools/export_config.py`
+
+• Admin-only command:• Export current guild config to JSON
+• Send as file or paginated message in Discord
+• Include timestamp and guild name
+
+
+
+---
+
+`README.md` (Update)
+
+• Add:• Setup instructions for YouTube and OpenAI API keys
+• Example commands for troll mode, scheduled messages, and levelcheck image
+• Notes on rate limiting and safe API usage
+• How to run all migrations and validate bot health
+
+
+
+---
+
+`tests/test_phase3_features.py`
+
+• Unit tests:• YouTube polling logic (mock API)
+• Troll keyword matching and cooldown
+• ChatGPT response generation (mocked)
+• Scheduled message dispatch
+• Levelcheck image generation (mock XP data)
+
+
+
+---
+
+✅ Agent Execution Steps
+
+1. Create `0003_notifications_troll_schedule.sql` and apply it to the database.
+2. Implement `cogs/youtube_notifs.py` with polling loop and message dispatch.
+3. Implement `cogs/troll_mode.py` with keyword detection, ChatGPT integration, and voice playback.
+4. Implement `cogs/scheduler.py` with modal UI and scheduled dispatch.
+5. Update `cogs/leveling.py` to generate levelcheck image using Pillow.
+6. Implement `utils/rate_limiter.py` and refactor API calls to use it.
+7. Implement `tools/export_config.py`.
+8. Update `README.md` and add unit tests.
+9. Provide changelog and instructions to validate all features.
+
+
+---
+
+✅ Validation Criteria
+
+• YouTube notifications trigger correctly on new uploads.
+• Troll mode responds to keywords and plays audio in voice channels.
+• Scheduled messages are created via modal and dispatched correctly.
+• Levelcheck image is generated and sent with correct data.
+• Rate limiter handles 429s and retries safely.
+• Config export produces valid JSON and sends it in Discord.
+• All tests pass locally.
