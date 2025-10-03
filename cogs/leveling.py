@@ -135,12 +135,18 @@ class Leveling(commands.Cog):
     
     async def award_xp(self, guild_id: int, user_id: int, base_xp: int, user_roles: list):
         """Award XP to a user with multipliers applied."""
+        base_xp = max(0, base_xp)
+        
         multiplier = await self.get_active_multiplier(guild_id, user_roles)
+        multiplier = max(0.0, multiplier)
         
         if multiplier == 0.0:
             return
         
-        xp_to_award = int(base_xp * multiplier)
+        xp_to_award = max(0, int(base_xp * multiplier))
+        
+        if xp_to_award <= 0:
+            return
         
         pool = config.get_db_pool()
         if not pool:
@@ -154,12 +160,12 @@ class Leveling(commands.Cog):
             )
             
             old_level = user_xp['level'] if user_xp else 1
-            old_xp = user_xp['xp'] if user_xp else 0
-            new_xp = old_xp + xp_to_award
+            old_xp = max(0, user_xp['xp']) if user_xp else 0
+            new_xp = max(0, old_xp + xp_to_award)
             
             # Get scaling multiplier
             guild_config = await self.get_guild_config(guild_id)
-            scaling = guild_config.get('level_scaling_multiplier', 1.0)
+            scaling = max(0.1, guild_config.get('level_scaling_multiplier', 1.0))
             new_level = self.calculate_level_from_xp(new_xp, scaling)
             
             # Update XP
@@ -685,9 +691,16 @@ class Leveling(commands.Cog):
     
     async def generate_levelcheck_image(self, target: discord.Member, current_xp: int, current_level: int, xp_progress: int, xp_needed: int, rank: int, total_users: int) -> io.BytesIO:
         """Generate a visual levelcheck image with user avatar, level, XP, and progress bar."""
-        width, height = 600, 150
+        width, height = 480, 150
         img = Image.new('RGB', (width, height), color=(40, 40, 50))
         draw = ImageDraw.Draw(img)
+        
+        try:
+            font_large = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 36)
+            font_medium = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24)
+            font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 18)
+        except Exception:
+            font_large = font_medium = font_small = None
         
         try:
             avatar_data = await target.display_avatar.read()
@@ -702,22 +715,28 @@ class Leveling(commands.Cog):
             logger.error(f"Error loading avatar: {e}")
         
         progress_percentage = int(100 * xp_progress / xp_needed) if xp_needed > 0 else 0
+        progress_percentage = max(0, min(100, progress_percentage))
         
-        draw.text((140, 20), target.display_name[:20], fill=(255, 255, 255), font=None)
-        draw.text((140, 50), f"Level {current_level}", fill=(100, 200, 255), font=None)
-        draw.text((140, 75), f"#{rank} of {total_users} users", fill=(200, 200, 200), font=None)
+        draw.text((140, 15), target.display_name[:15], fill=(255, 255, 255), font=font_large)
+        draw.text((140, 55), f"Level {current_level}", fill=(100, 200, 255), font=font_medium)
+        draw.text((140, 85), f"#{rank} of {total_users} users", fill=(200, 200, 200), font=font_small)
         
-        bar_x, bar_y = 140, 105
-        bar_width, bar_height = 440, 20
+        bar_x, bar_y = 140, 115
+        bar_width, bar_height = 320, 25
         
         draw.rectangle([bar_x, bar_y, bar_x + bar_width, bar_y + bar_height], outline=(100, 100, 100), width=2)
         
         if progress_percentage > 0:
             filled_width = int(bar_width * progress_percentage / 100)
-            draw.rectangle([bar_x + 2, bar_y + 2, bar_x + filled_width - 2, bar_y + bar_height - 2], fill=(100, 200, 255))
+            for i in range(filled_width):
+                ratio = i / bar_width
+                r = int(50 + (100 * ratio))
+                g = int(200 + (55 * ratio))
+                b = 50
+                draw.line([(bar_x + 2 + i, bar_y + 2), (bar_x + 2 + i, bar_y + bar_height - 2)], fill=(r, g, b))
         
-        xp_text = f"{xp_progress:,} / {xp_needed:,} XP ({progress_percentage}%)"
-        draw.text((bar_x + 10, bar_y + 3), xp_text, fill=(255, 255, 255), font=None)
+        xp_text = f"{max(0, xp_progress):,} / {xp_needed:,} XP ({progress_percentage}%)"
+        draw.text((bar_x + 10, bar_y + 5), xp_text, fill=(255, 255, 255), font=font_small)
         
         output = io.BytesIO()
         img.save(output, format='PNG')
@@ -751,7 +770,7 @@ class Leveling(commands.Cog):
         current_xp = user_xp['xp']
         xp_for_current = self.calculate_xp_for_level(current_level, scaling)
         xp_for_next = self.calculate_xp_for_level(current_level + 1, scaling)
-        xp_progress = current_xp - xp_for_current
+        xp_progress = max(0, current_xp - xp_for_current)
         xp_needed = xp_for_next - xp_for_current
         
         async with pool.acquire() as conn:
