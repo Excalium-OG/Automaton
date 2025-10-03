@@ -12,6 +12,9 @@ import math
 from datetime import datetime, timezone
 from typing import Optional, Dict, Tuple
 import config
+from PIL import Image, ImageDraw, ImageFont
+import aiohttp
+import io
 
 logger = logging.getLogger(__name__)
 
@@ -680,9 +683,50 @@ class Leveling(commands.Cog):
     
     # Member Commands
     
+    async def generate_levelcheck_image(self, target: discord.Member, current_xp: int, current_level: int, xp_progress: int, xp_needed: int, rank: int, total_users: int) -> io.BytesIO:
+        """Generate a visual levelcheck image with user avatar, level, XP, and progress bar."""
+        width, height = 600, 150
+        img = Image.new('RGB', (width, height), color=(40, 40, 50))
+        draw = ImageDraw.Draw(img)
+        
+        try:
+            avatar_data = await target.display_avatar.read()
+            avatar_img = Image.open(io.BytesIO(avatar_data)).resize((100, 100))
+            
+            mask = Image.new('L', (100, 100), 0)
+            mask_draw = ImageDraw.Draw(mask)
+            mask_draw.ellipse((0, 0, 100, 100), fill=255)
+            
+            img.paste(avatar_img, (20, 25), mask)
+        except Exception as e:
+            logger.error(f"Error loading avatar: {e}")
+        
+        progress_percentage = int(100 * xp_progress / xp_needed) if xp_needed > 0 else 0
+        
+        draw.text((140, 20), target.display_name[:20], fill=(255, 255, 255), font=None)
+        draw.text((140, 50), f"Level {current_level}", fill=(100, 200, 255), font=None)
+        draw.text((140, 75), f"#{rank} of {total_users} users", fill=(200, 200, 200), font=None)
+        
+        bar_x, bar_y = 140, 105
+        bar_width, bar_height = 440, 20
+        
+        draw.rectangle([bar_x, bar_y, bar_x + bar_width, bar_y + bar_height], outline=(100, 100, 100), width=2)
+        
+        if progress_percentage > 0:
+            filled_width = int(bar_width * progress_percentage / 100)
+            draw.rectangle([bar_x + 2, bar_y + 2, bar_x + filled_width - 2, bar_y + bar_height - 2], fill=(100, 200, 255))
+        
+        xp_text = f"{xp_progress:,} / {xp_needed:,} XP ({progress_percentage}%)"
+        draw.text((bar_x + 10, bar_y + 3), xp_text, fill=(255, 255, 255), font=None)
+        
+        output = io.BytesIO()
+        img.save(output, format='PNG')
+        output.seek(0)
+        return output
+    
     @commands.command(name='levelcheck')
     async def check_level(self, ctx: commands.Context, user: Optional[discord.Member] = None):
-        """Check your level or another user's level."""
+        """Check your level or another user's level (with visual image)."""
         target = user or ctx.author
         
         pool = config.get_db_pool()
@@ -710,12 +754,21 @@ class Leveling(commands.Cog):
         xp_progress = current_xp - xp_for_current
         xp_needed = xp_for_next - xp_for_current
         
-        await ctx.send(
-            f"**{target.display_name}**\n"
-            f"Level: {current_level}\n"
-            f"Total XP: {current_xp:,}\n"
-            f"Progress to Level {current_level + 1}: {xp_progress:,}/{xp_needed:,} ({int(100 * xp_progress / xp_needed)}%)"
+        async with pool.acquire() as conn:
+            all_users = await conn.fetch(
+                "SELECT user_id, xp FROM user_xp WHERE guild_id = $1 ORDER BY xp DESC",
+                ctx.guild.id
+            )
+        
+        rank = next((i + 1 for i, u in enumerate(all_users) if u['user_id'] == target.id), 0)
+        total_users = len(all_users)
+        
+        image_bytes = await self.generate_levelcheck_image(
+            target, current_xp, current_level, xp_progress, xp_needed, rank, total_users
         )
+        
+        file = discord.File(image_bytes, filename='levelcheck.png')
+        await ctx.send(file=file)
     
     @commands.command(name='levelleaderboard')
     async def level_leaderboard(self, ctx: commands.Context):

@@ -114,3 +114,47 @@ async def safe_remove_roles(member: discord.Member, *roles: discord.Role) -> Non
         discord.HTTPException: If the operation fails after retries.
     """
     await with_retry(member.remove_roles, *roles)
+
+
+async def retry_with_backoff(func: Callable[..., Any], *args, **kwargs) -> Any:
+    """
+    Generic retry wrapper with exponential backoff for any async function.
+    Alias for with_retry for backwards compatibility.
+    
+    Args:
+        func: The async function to execute.
+        *args: Positional arguments for the function.
+        **kwargs: Keyword arguments for the function.
+        
+    Returns:
+        The result of the function call.
+    """
+    return await with_retry(func, *args, **kwargs)
+
+
+async def safe_api_call(func: Callable[..., Any], *args, max_retries: int = 3, **kwargs) -> Any:
+    """
+    Execute external API calls (YouTube, OpenAI, etc.) with retry logic.
+    
+    Args:
+        func: The async function to execute.
+        *args: Positional arguments for the function.
+        max_retries: Maximum number of retry attempts (default: 3).
+        **kwargs: Keyword arguments for the function.
+        
+    Returns:
+        The result of the function call or None on failure.
+    """
+    delay = RATE_LIMIT_INITIAL_DELAY
+    
+    for attempt in range(max_retries):
+        try:
+            return await func(*args, **kwargs)
+        except Exception as e:
+            logger.warning(f"API call failed (attempt {attempt + 1}/{max_retries}): {e}")
+            if attempt < max_retries - 1:
+                await asyncio.sleep(delay)
+                delay = min(delay * RATE_LIMIT_BACKOFF_FACTOR, RATE_LIMIT_MAX_DELAY)
+            else:
+                logger.error(f"API call failed after {max_retries} attempts")
+                return None
