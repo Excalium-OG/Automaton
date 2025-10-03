@@ -582,6 +582,60 @@ class Leveling(commands.Cog):
         
         await ctx.send(f"✅ Role '{role.name}' will be awarded at level {level}.")
     
+    @commands.command(name='levelroles')
+    async def list_level_roles(self, ctx: commands.Context):
+        """List all level role rewards (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            level_roles = await conn.fetch(
+                """SELECT role_id, level_threshold FROM level_roles 
+                   WHERE guild_id = $1 ORDER BY level_threshold ASC""",
+                ctx.guild.id
+            )
+        
+        if not level_roles:
+            await ctx.send("📋 No level roles configured yet. Use `!levelrole <role> <level>` to add one.")
+            return
+        
+        message = "📋 **Level Role Rewards:**\n"
+        for lr in level_roles:
+            role = ctx.guild.get_role(lr['role_id'])
+            role_name = role.name if role else f"Unknown Role ({lr['role_id']})"
+            message += f"• Level {lr['level_threshold']}: {role_name}\n"
+        
+        await ctx.send(message)
+    
+    @commands.command(name='levelroleremove')
+    async def remove_level_role(self, ctx: commands.Context, role: discord.Role):
+        """Remove a level role reward (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            result = await conn.execute(
+                "DELETE FROM level_roles WHERE guild_id = $1 AND role_id = $2",
+                ctx.guild.id, role.id
+            )
+        
+        if result == "DELETE 0":
+            await ctx.send(f"❌ Role '{role.name}' is not configured as a level reward.")
+        else:
+            await ctx.send(f"✅ Removed level role reward for '{role.name}'.")
+    
     @commands.command(name='enableleveling')
     async def enable_leveling(self, ctx: commands.Context):
         """Enable the leveling system (staff only)."""
