@@ -61,6 +61,9 @@ async def load_cogs():
         'cogs.leveling',
         'cogs.invites',
         'cogs.admin',
+        'cogs.youtube_notifs',
+        'cogs.troll_mode',
+        'cogs.scheduler',
     ]
     
     for cog in cogs:
