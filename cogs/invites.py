@@ -163,9 +163,12 @@ class Invites(commands.Cog):
                 """UPDATE invite_tracking
                    SET successful_joins = GREATEST(0, successful_joins - 1)
                    WHERE guild_id = $1
-                   AND successful_joins > 0
-                   ORDER BY uses DESC
-                   LIMIT 1""",
+                   AND invite_code = (
+                       SELECT invite_code FROM invite_tracking
+                       WHERE guild_id = $1 AND successful_joins > 0
+                       ORDER BY uses DESC
+                       LIMIT 1
+                   )""",
                 member.guild.id
             )
     

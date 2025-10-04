@@ -32,7 +32,7 @@ intents.messages = True
 intents.message_content = True
 intents.guilds = True
 
-bot = commands.Bot(command_prefix='!', intents=intents)
+bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 
 async def init_db():
@@ -117,6 +117,79 @@ async def on_command_error(ctx: commands.Context, error: Exception):
     else:
         logger.error(f"Command error in {ctx.command}: {error}", exc_info=error)
         await ctx.send("❌ An error occurred while executing the command.")
+
+
+async def is_staff_user(ctx: commands.Context) -> bool:
+    """Check if user is staff (administrator or has staff role)."""
+    if ctx.author.guild_permissions.administrator:
+        return True
+    
+    pool = config.get_db_pool()
+    if not pool:
+        return False
+    
+    async with pool.acquire() as conn:
+        staff_roles = await conn.fetch(
+            "SELECT role_id FROM staff_roles WHERE guild_id = $1",
+            ctx.guild.id
+        )
+    
+    staff_role_ids = {row['role_id'] for row in staff_roles}
+    return any(role.id in staff_role_ids for role in ctx.author.roles)
+
+
+@bot.command(name='help')
+async def help_command(ctx: commands.Context, *, command_name: str = None):
+    """Show available commands (filtered by permissions)."""
+    if command_name:
+        # Show help for specific command
+        cmd = bot.get_command(command_name)
+        if not cmd:
+            await ctx.send(f"❌ Command '{command_name}' not found.")
+            return
+        
+        help_text = cmd.help or "No description available."
+        await ctx.send(f"**!{cmd.name}**\n{help_text}")
+        return
+    
+    # Show all available commands
+    is_staff = await is_staff_user(ctx)
+    
+    # Group commands by cog
+    cog_commands = {}
+    for command in bot.commands:
+        if command.name == 'help':
+            continue
+        
+        # Check if command requires staff permissions based on its help text or cog
+        requires_staff = 'staff only' in (command.help or '').lower()
+        
+        # Skip staff commands if user is not staff
+        if requires_staff and not is_staff:
+            continue
+        
+        cog_name = command.cog_name or "General"
+        if cog_name not in cog_commands:
+            cog_commands[cog_name] = []
+        cog_commands[cog_name].append(command)
+    
+    # Build help message
+    embed = discord.Embed(
+        title="📚 Available Commands",
+        description=f"Use `!help <command>` for details on a specific command.",
+        color=discord.Color.blue()
+    )
+    
+    for cog_name in sorted(cog_commands.keys()):
+        commands_list = cog_commands[cog_name]
+        if commands_list:
+            command_names = ', '.join([f"`!{cmd.name}`" for cmd in sorted(commands_list, key=lambda c: c.name)])
+            embed.add_field(name=cog_name, value=command_names, inline=False)
+    
+    if is_staff:
+        embed.set_footer(text="✨ Staff member - showing all commands")
+    
+    await ctx.send(embed=embed)
 
 
 async def shutdown():

@@ -111,7 +111,7 @@ class TrollMode(commands.Cog):
                 response = await self.openai_client.chat.completions.create(
                     model="gpt-3.5-turbo",
                     messages=[
-                        {"role": "system", "content": "Respond to the following Discord message as if you are a comedic and snarky automaton from the game Helldivers 2. Keep responses under 200 characters."},
+                        {"role": "system", "content": "Respond to the following Discord message as if you are a comedic and snarky automaton from the game Helldivers 2. If the message contains the word clanker, respond more aggresively. Keep responses under 300 characters."},
                         {"role": "user", "content": message_content}
                     ],
                     max_tokens=80,

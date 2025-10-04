@@ -710,6 +710,80 @@ class Moderation(commands.Cog):
         
         await ctx.send(f"✅ Welcome messages will be sent to {channel.mention}.")
     
+    @commands.command(name='setwelcomemessage')
+    async def set_welcome_message(self, ctx: commands.Context, *, message: str):
+        """Set custom welcome message (staff only). Use {server_name}, {user_mention}, {user_name} as placeholders."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        await self.ensure_guild_config(ctx.guild.id)
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE guild_config SET welcome_message_text = $1 WHERE guild_id = $2",
+                message, ctx.guild.id
+            )
+        
+        await ctx.send(f"✅ Welcome message updated!\nPreview: {message.format(server_name=ctx.guild.name, user_mention=ctx.author.mention, user_name=ctx.author.name)}")
+    
+    @commands.command(name='setleavechannel')
+    async def set_leave_channel(self, ctx: commands.Context, channel_id: str):
+        """Set the channel for leave messages (staff only)."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        try:
+            channel_id_int = int(channel_id)
+        except ValueError:
+            await ctx.send("❌ Invalid channel ID.")
+            return
+        
+        channel = ctx.guild.get_channel(channel_id_int)
+        if not channel:
+            await ctx.send(f"❌ Channel with ID {channel_id} not found.")
+            return
+        
+        await self.ensure_guild_config(ctx.guild.id)
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE guild_config SET leave_channel_id = $1, leave_message_enabled = TRUE WHERE guild_id = $2",
+                channel_id_int, ctx.guild.id
+            )
+        
+        await ctx.send(f"✅ Leave messages will be sent to {channel.mention}.")
+    
+    @commands.command(name='setleavemessage')
+    async def set_leave_message(self, ctx: commands.Context, *, message: str):
+        """Set custom leave message (staff only). Use {server_name}, {user_mention}, {user_name} as placeholders."""
+        if not await self.is_staff(ctx):
+            await ctx.send("❌ You don't have permission to use this command.")
+            return
+        
+        await self.ensure_guild_config(ctx.guild.id)
+        pool = config.get_db_pool()
+        if not pool:
+            await ctx.send("❌ Database not available.")
+            return
+        
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE guild_config SET leave_message_text = $1 WHERE guild_id = $2",
+                message, ctx.guild.id
+            )
+        
+        await ctx.send(f"✅ Leave message updated!\nPreview: {message.format(server_name=ctx.guild.name, user_mention=ctx.author.mention, user_name=ctx.author.name)}")
+    
     @commands.command(name='setjoinrole')
     async def set_join_role(self, ctx: commands.Context, *, role_name: str):
         """Set a role to be assigned to new members (staff only)."""
@@ -774,12 +848,40 @@ class Moderation(commands.Cog):
             welcome_channel = member.guild.get_channel(guild_config['welcome_channel_id'])
             if welcome_channel:
                 try:
-                    await safe_send(
-                        welcome_channel,
-                        f"Welcome to {member.guild.name}, {member.mention}! 🎉"
+                    welcome_text = guild_config.get('welcome_message_text', 'Welcome to {server_name}, {user_mention}! 🎉')
+                    formatted_message = welcome_text.format(
+                        server_name=member.guild.name,
+                        user_mention=member.mention,
+                        user_name=member.name
                     )
+                    await safe_send(welcome_channel, formatted_message)
                 except discord.Forbidden:
                     logger.warning(f"Missing permissions to send welcome message in guild {guild_id}")
+    
+    @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member):
+        """Handle member leaves - send goodbye message."""
+        guild_id = member.guild.id
+        pool = config.get_db_pool()
+        if not pool:
+            return
+        
+        guild_config = await self.get_guild_config(guild_id)
+        
+        # Send leave message if enabled
+        if guild_config.get('leave_message_enabled') and guild_config.get('leave_channel_id'):
+            leave_channel = member.guild.get_channel(guild_config['leave_channel_id'])
+            if leave_channel:
+                try:
+                    leave_text = guild_config.get('leave_message_text', 'Goodbye {user_name}, thanks for being part of {server_name}! 👋')
+                    formatted_message = leave_text.format(
+                        server_name=member.guild.name,
+                        user_name=member.name,
+                        user_mention=member.mention
+                    )
+                    await safe_send(leave_channel, formatted_message)
+                except discord.Forbidden:
+                    logger.warning(f"Missing permissions to send leave message in guild {guild_id}")
 
 
 async def setup(bot: commands.Bot):
