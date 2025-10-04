@@ -111,10 +111,10 @@ class TrollMode(commands.Cog):
                 response = await self.openai_client.chat.completions.create(
                     model="gpt-3.5-turbo",
                     messages=[
-                        {"role": "system", "content": "You are a witty, comedic Discord troll. Respond with a funny, slightly sarcastic comeback or joke. Keep it under 100 characters and PG-13."},
+                        {"role": "system", "content": "Respond to the following Discord message as if you are a comedic and snarky automaton from the game Helldivers 2. Keep responses under 200 characters."},
                         {"role": "user", "content": message_content}
                     ],
-                    max_tokens=50,
+                    max_tokens=80,
                     temperature=0.9
                 )
                 return response.choices[0].message.content
