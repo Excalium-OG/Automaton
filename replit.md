@@ -4,6 +4,13 @@
 Excalium is a comprehensive Discord bot designed for the "Excalium" server. Its primary purpose is to enhance server management and user engagement through features like member welcome messages with role assignment, robust auto-moderation (censorship, spam detection, auto-muting), an XP/leveling system, scheduled messaging, and AI-powered commands. The bot is built with a configurable, permission-based system, allowing administrators and designated staff to manage all bot functionalities via Discord commands. The project's ambition is to provide a highly customizable and scalable moderation and engagement tool.
 
 ## Recent Changes
+**October 4, 2025** - Welcome/leave message customization and permission-filtered help:
+- Added configurable welcome/leave messages with placeholder support ({server_name}, {user_mention}, {user_name})
+- New commands: !setwelcomemessage, !setleavechannel, !setleavemessage
+- Implemented permission-filtered !help command (shows only accessible commands to users, marks staff commands with ✨)
+- Fixed on_member_remove SQL syntax error using subquery approach
+- Updated deployment configuration to Reserved VM (proper deployment type for Discord bots)
+
 **October 3, 2025** - Levelcheck improvements and voice troll mode:
 - Enhanced levelcheck image: 3x larger fonts, 20% narrower layout, green gradient progress bar
 - Fixed negative XP display bug with safeguards preventing negative XP/multipliers throughout the system
